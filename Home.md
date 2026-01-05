@@ -1,4 +1,5 @@
 Table of contents:
 
 * [Hello Coro](https://github.com/HaxeFoundation/hxcoro/wiki/Hello-Coro)
+* [Continuations and suspension results](https://github.com/HaxeFoundation/hxcoro/wiki/Continuations-and-suspension-results)
 * [Coroutine task and context](https://github.com/HaxeFoundation/hxcoro/wiki/Coroutine-task-and-context)
