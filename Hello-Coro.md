@@ -20,7 +20,7 @@ import hxcoro.CoroRun;
 }
 
 function main() {
-	CoroRun.run(test);
+	CoroRun.run(_ -> test());
 }
 ```
 
@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/01719b0c-47a8-4d25-865a-6e3233ae5026
 There's a lot going on here internally, which we'll document in detail eventually. For now, the main takeaways are:
 
 * `@:coroutine function` defines a coroutine. A coroutine is a function that allows *suspending* its execution and *resuming* it later. In our example above, all calls to `delay` suspend execution for the given duration in milliseconds.
-* In order to support this, there must be some execution magic going on in the background, which requires us to enter "coroutine world". This is done via the `CoroRun.run(test)` call. This is similar to entering "macro world" when calling a `macro function`.
+* In order to support this, there must be some execution magic going on in the background, which requires us to enter "coroutine world". This is done via the `CoroRun.run(_ -> test())` call. This is similar to entering "macro world" when calling a `macro function`. The argument of the function we pass to `CoroRun.run` is the *task node*, which we ignore here and will learn about later.
 * Coroutines can call other coroutines, such as `test` calling `fancyPrint` in our example. They can also call any non-coroutine function, e.g. `fancyPrint` calling `Sys.print`. In both cases, execution works from top to bottom as one would expect in normal programs.
 
 ## Concepts
@@ -76,23 +76,23 @@ A suspension point is a place where the execution of a coroutine can be suspende
 
 Resuming generally means continuing execution that was paused.
 
-### Scheduler
+### Dispatcher and scheduler
 
-A scheduler drives the execution of the "coroutine world" by managing continuations.
+A dispatcher drives the execution of the "coroutine world" by deciding where and when continuations are executed, for example on the current thread or on a thread pool. Each dispatcher has a scheduler, which handles everything related to time, such as resuming a continuation after a delay.
 
 ---
 
-We briefly suspend the terminology overview here to tie everything together in a single sentence: A *coroutine* is a function that executes code until it reaches a *suspension point*, where it might *suspend* its execution so that it can later be *resumed*  when the *scheduler* calls its *continuation*.
+We briefly suspend the terminology overview here to tie everything together in a single sentence: A *coroutine* is a function that executes code until it reaches a *suspension point*, where it might *suspend* its execution so that it can later be *resumed* when the *dispatcher* calls its *continuation*.
 
 ## Concepts continued
 
 ### Task
 
-A task is a higher-level concept on top of coroutines. The call to `CoroRun.run(test)` creates a single task that handles the execution in "coroutine world". Tasks can have children, which we'll learn about later.
+A task is a higher-level concept on top of coroutines. The call to `CoroRun.run(_ -> test())` creates a single task that handles the execution in "coroutine world". Tasks can have children, which we'll learn about later.
 
 ### Context
 
-A context is an immutable map of values that is tied to a task. For example, the scheduler is a context element of a given task.
+A context is an immutable map of values that is tied to a task. For example, the dispatcher is a context element of a given task.
 
 ### Cancellation
 

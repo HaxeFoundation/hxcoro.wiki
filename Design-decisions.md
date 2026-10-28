@@ -18,7 +18,7 @@ import hxcoro.CoroRun;
 }
 
 function main() {
-	CoroRun.run(() -> {
+	CoroRun.run(_ -> {
 		trace("running");
 		trace(f()); // implicit suspension
 		trace("done");
@@ -44,34 +44,37 @@ Since allocating such objects is not free and can negatively affect performance,
 
 ## Exception handling
 
-After introducing `SuspensionResult` we decided to utilize it for the exceptional state as well by catching exceptions early and not letting them naturally bubble up the call stack. This is why `SuspensionResult.state` is one of `Pending`, `Returned` or `Thrown`. We can expose this by manually invoking a coroutine and checking its return value:
+After introducing `SuspensionResult` we decided to utilize it for the exceptional state as well by catching exceptions early and not letting them naturally bubble up the call stack. This is why `SuspensionResult.state` is one of `Pending`, `Returned` or `Thrown`. We can observe this by manually invoking a coroutine that throws:
 
 ```haxe
 import haxe.coro.context.Context;
-import hxcoro.task.CoroTask;
+import haxe.coro.continuations.FunctionContinuation;
 
-@:coroutine function f() {
+@:coroutine function f():String {
 	throw "throw";
 }
 
 function main() {
-	final task = new CoroTask(Context.create(), CoroTask.CoroScopeStrategy);
-	final result = f(task);
-	trace(result.state.toString(), result.error); // Thrown, throw
+	f(new FunctionContinuation(Context.create(), (result, error) -> {
+		trace(result, error); // null, throw
+	}));
+	trace("no exception escaped");
 }
 ```
 
-Even though `f` clearly throws, control flow terminates normally because the exception is caught early (though in this particular case it is never actually thrown in the first place, but that's just internals). Typically, this would then be processed like so:
+Even though `f` clearly throws, control flow terminates normally because the exception is caught early (though in this particular case it is never actually thrown in the first place, but that's just internals). Instead, the exception ends up as the error argument of our continuation.
+
+This works because the compiler turns a coroutine call from normal code like `f(cont)` into `f(cont).resolveTo(cont)`, and `SuspensionResult.resolveTo` processes the result like so:
 
 ```haxe
-	switch (result.state) {
+	switch (state) {
 		case Pending:
-			// bad luck because we don't have a scheduler
+			// the continuation will be resumed later
 		case Returned:
-			trace(result.result);
+			cont.resume(result, null);
 		case Thrown:
-			throw result.error;
+			cont.resume(null, error);
 	}
 ```
 
-The advantage of this approach is that we don't need to worry about these exceptions in the internal execution logic. It also allows us to provide better stack traces without leaking too many internals like continuation calls and scheduling events. 
+The advantage of this approach is that we don't need to worry about these exceptions in the internal execution logic. It also allows us to provide better stack traces without leaking too many internals like continuation calls and scheduling events.

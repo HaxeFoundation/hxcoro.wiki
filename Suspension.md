@@ -5,7 +5,7 @@ import hxcoro.CoroRun;
 import hxcoro.Coro.*;
 
 function main() {
-	CoroRun.run(() -> {
+	CoroRun.run(_ -> {
 		trace("1");
 		suspend(cont -> {
 			trace("2");
@@ -21,7 +21,7 @@ Running this produces the following output:
 
 ```
 source/Main.hx:6: 1
-source/Main.hx:8: 2 
+source/Main.hx:8: 2
 source/Main.hx:10: 3
 source/Main.hx:12: 4
 ```
@@ -30,7 +30,7 @@ That's a good sign! This is the same that would happen if `suspend` simply calle
 
 ```
 source/Main.hx:6: 1
-source/Main.hx:8: 2 
+source/Main.hx:8: 2
 source/Main.hx:10: 3
 ```
 
@@ -45,84 +45,94 @@ This behavior raises a specific question: if what we're currently executing is s
 
 ## Resuming via the scheduler
 
-All coroutines and hxcoro tasks have access to a scheduler, which is responsible for driving execution forward. It can be accessed from the coroutine context like so:
+All coroutines and hxcoro tasks have access to a dispatcher, which is responsible for driving execution forward, and its scheduler, which is responsible for anything related to time. They can be accessed from the coroutine context like so:
 
 ```haxe
-import haxe.coro.schedulers.Scheduler;
+import haxe.coro.dispatchers.Dispatcher;
 import hxcoro.CoroRun;
 import hxcoro.Coro.*;
 
 function main() {
-	CoroRun.run(() -> {
+	CoroRun.run(_ -> {
 		suspend(cont -> {
-			trace(cont.context.get(Scheduler.key));
+			final dispatcher = cont.context.getOrRaise(Dispatcher);
+			trace(dispatcher, dispatcher.scheduler);
+			cont.resume(null, null);
 		});
 	});
 }
 ```
 
+The exact dispatcher and scheduler depend on the target. On the Haxe interpreter, this traces `hxcoro.dispatchers.ThreadPoolDispatcher,[ThreadAwareScheduler]`.
+
 This is already enough to implement a simple delaying behavior:
 
 ```haxe
-import haxe.coro.schedulers.Scheduler;
+import haxe.coro.dispatchers.Dispatcher;
 import hxcoro.CoroRun;
 import hxcoro.Coro.*;
 
 function main() {
-	CoroRun.run(() -> {
+	CoroRun.run(_ -> {
 		trace("1");
 		suspend(cont -> {
-			cont.context.get(Scheduler.key).schedule(1000 /* milliseconds */, () -> cont.resume(null, null));
+			cont.context.getOrRaise(Dispatcher).scheduler.schedule(1000 /* milliseconds */, cont);
 		});
 		trace("2");
 	});
 }
 ```
 
-This outputs `"1"`, and then `"2"` a second later. In essence, this is how `hxcoro.Coro.delay` works as well.
+This outputs `"1"`, and then `"2"` a second later. The scheduler takes the continuation and resumes it once the given time has passed, using the dispatcher to do so. In essence, this is how `hxcoro.Coro.delay` works as well.
 
 ## Resuming from another task
 
-In order to demonstrate this we first need a setup that supports running two tasks. This would be easy to do with structured concurrency, but in order to not confuse things, we shall do it manually here. Since any call to `CoroRun.run` is blocking, it is not the ideal tool for this job. We instead create two tasks with the same scheduler instance like so:
+In order to demonstrate this we first need a setup that supports running two tasks. This would be easy to do with structured concurrency, but in order to not confuse things, we shall do it manually here. Since any call to `CoroRun.run` is blocking, it is not the ideal tool for this job. We instead create two tasks in the same context like so:
 
 ```haxe
-import hxcoro.schedulers.EventLoopScheduler;
-import hxcoro.CoroRun;
+import hxcoro.run.Setup;
+
+using hxcoro.run.ContextRun;
 
 function main() {
-	final scheduler = new EventLoopScheduler();
-	final task1 = CoroRun.with(scheduler).create(_ -> {
+	final setup = Setup.createTrampoline();
+	final context = setup.createContext();
+	final task1 = context.createTask(_ -> {
 		trace("Task 1");
 	});
-	final task2 = CoroRun.with(scheduler).create(_ -> {
+	final task2 = context.createTask(_ -> {
 		trace("Task 2");
 	});
 	task1.start();
 	task2.start();
-	while (task1.isActive() && task2.isActive()) {
-		scheduler.run();
+	while (task1.isActive() || task2.isActive()) {
+		setup.loop.loop(Once);
 	}
 }
 ```
 
+`Setup.createTrampoline()` creates a dispatcher that runs everything on the current thread, together with a scheduler that we have to drive forward ourselves by calling `setup.loop.loop(Once)` until our tasks are done.
+
 Let us, for the sake of simplicity, just accept that both tasks run concurrently without worrying about the details too much. We can now let both tasks interact with each other:
 
 ```haxe
-import hxcoro.schedulers.EventLoopScheduler;
-import hxcoro.CoroRun;
+import hxcoro.run.Setup;
 import hxcoro.Coro.*;
 
+using hxcoro.run.ContextRun;
+
 function main() {
-	final scheduler = new EventLoopScheduler();
+	final setup = Setup.createTrampoline();
+	final context = setup.createContext();
 	var unresolvedContinuations = [];
-	final task1 = CoroRun.with(scheduler).create(_ -> {
+	final task1 = context.createTask(_ -> {
 		trace("Task 1 started");
 		suspend(cont -> {
 			unresolvedContinuations.push(cont);
 		});
 		trace("Task 1 stopping");
 	});
-	final task2 = CoroRun.with(scheduler).create(_ -> {
+	final task2 = context.createTask(_ -> {
 		trace("Task 2 waiting for 1 second");
 		delay(1000);
 		for (cont in unresolvedContinuations) {
@@ -132,8 +142,8 @@ function main() {
 	});
 	task1.start();
 	task2.start();
-	while (task1.isActive() && task2.isActive()) {
-		scheduler.run();
+	while (task1.isActive() || task2.isActive()) {
+		setup.loop.loop(Once);
 	}
 }
 ```
@@ -141,10 +151,10 @@ function main() {
 Running this outputs:
 
 ```
-source/Main.hx:9: Task 1 started
-source/Main.hx:16: Task 2 waiting for 1 second
-source/Main.hx:21: Task 2 stopping
-source/Main.hx:13: Task 1 stopping
+source/Main.hx:11: Task 1 started
+source/Main.hx:18: Task 2 waiting for 1 second
+source/Main.hx:23: Task 2 stopping
+source/Main.hx:15: Task 1 stopping
 ```
 
 Here's the order of operations:
@@ -165,7 +175,7 @@ import hxcoro.Coro.*;
 
 function main() {
 	var unresolvedContinuations = [];
-	CoroRun.runScoped(node -> {
+	CoroRun.run(node -> {
 		node.async(node -> {
 			trace("Task 1 started");
 			suspend(cont -> {
