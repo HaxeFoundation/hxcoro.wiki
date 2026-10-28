@@ -19,6 +19,7 @@ function main() {
 
 Running this produces the following output:
 
+<!-- test: output -->
 ```
 source/Main.hx:6: 1
 source/Main.hx:8: 2
@@ -150,6 +151,7 @@ function main() {
 
 Running this outputs:
 
+<!-- test: output -->
 ```
 source/Main.hx:11: Task 1 started
 source/Main.hx:18: Task 2 waiting for 1 second

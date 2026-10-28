@@ -1,5 +1,6 @@
 Calling a coroutine requires passing an instance of `haxe.coro.IContinuation` as the first argument. Within coroutine world, this is handled by the compiler automatically and rarely surfaces to users. However, it can be instructive to inspect this. First, we can verify that we indeed need a continuation instance:
 
+<!-- test: error="Not enough arguments" -->
 ```haxe
 function main() {
 	@:coroutine function f() {}
@@ -9,6 +10,7 @@ function main() {
 
 The Haxe standard library comes with `haxe.coro.continuations.FunctionContinuation`, which simply forwards to a callback function. For the sake of learning, let us implement the `IContinuation` interface in a custom class instead:
 
+<!-- test: prelude -->
 ```haxe
 import haxe.Exception;
 import haxe.coro.context.Context;

@@ -31,6 +31,7 @@ function main() {
 
 Running this outputs:
 
+<!-- test: output -->
 ```
 source/Main.hx:11: Task has started
 source/Main.hx:20: task.cancel()
@@ -83,6 +84,7 @@ function main() {
 
 The output:
 
+<!-- test: output -->
 ```
 source/Main.hx:12: Task has started
 source/Main.hx:23: cancellationRequested = true

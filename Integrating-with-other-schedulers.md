@@ -16,6 +16,7 @@ This means that we can integrate with a different mechanism by implementing only
 
 `IScheduler` requires two functions: `schedule` resumes a continuation after a given number of milliseconds and returns a handle that allows cancelling this, and `now` returns the current time. Here's an example implementation on top of `haxe.EventLoop`:
 
+<!-- test: module=EventLoopSchedulerAdapter -->
 ```haxe
 // EventLoopSchedulerAdapter.hx
 import haxe.EventLoop;
@@ -79,6 +80,7 @@ Note that the event callback does not resume the continuation directly. Instead,
 
 With this, we can write our own `runCoro` function that executes a coroutine using this scheduler:
 
+<!-- test: id=nonblocking -->
 ```haxe
 import haxe.EventLoop;
 import hxcoro.CoroRun;
@@ -155,6 +157,7 @@ Since our event runs on every iteration of the event loop, this effectively poll
 
 It should be noted that in both approaches above, the call to `runCoro` is non-blocking. We can verify this by calling it twice:
 
+<!-- test: id=twice patch=nonblocking -->
 ```haxe
 function main() {
 	runCoro(node -> {
@@ -172,6 +175,7 @@ function main() {
 
 Running this outputs:
 
+<!-- test: output=nopos -->
 ```
 It
 It
@@ -181,6 +185,7 @@ worked!
 
 If a blocking behavior is desired, we need to drive the real event loop forward ourselves until our task completes. For our first approach, `runCoro` then looks like this:
 
+<!-- test: id=blocking patch=twice -->
 ```haxe
 function runCoro<T>(lambda:NodeLambda<T>):T {
 	final scheduler = new EventLoopSchedulerAdapter(EventLoop.current);
@@ -200,6 +205,7 @@ function runCoro<T>(lambda:NodeLambda<T>):T {
 
 The output is then as one would expect:
 
+<!-- test: output=nopos -->
 ```
 It
 worked!
@@ -209,6 +215,7 @@ worked!
 
 A blocking run function also allows us to return values:
 
+<!-- test: patch=blocking -->
 ```haxe
 function main() {
 	final value = runCoro(node -> {
@@ -223,6 +230,7 @@ function main() {
 
 And catch exceptions:
 
+<!-- test: patch=blocking -->
 ```haxe
 function main() {
 	try {

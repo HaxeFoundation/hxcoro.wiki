@@ -78,6 +78,7 @@ function main() {
 
 Running this creates this output:
 
+<!-- test: output -->
 ```
 source/Main.hx:12: 0
 source/Main.hx:20: Advancing to 1
